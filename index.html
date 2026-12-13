@@ -785,6 +785,35 @@ body,.overlay{background-color:var(--bg);background-image:linear-gradient(var(--
 .sent-errs{margin:2px 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14.5px}.sent-errs s{color:var(--red)}.sent-errs b{color:var(--jade)}
 .sent-praise{font-weight:700;color:var(--jade);font-size:14.5px}
 .sent-nat{background:var(--blue-soft);border-radius:12px;padding:8px 12px}
+/* v17 dictionary + paragraph analysis */
+.srch-load{padding:6px 2px}
+.srow .trad{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.srch-vi{margin:6px 0 4px}
+.dfsense{margin:12px 0 6px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:15.5px;font-weight:600}
+.ana{display:flex;flex-direction:column;gap:12px}
+.ana-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.ana-hd b{font-size:17px;font-weight:900}
+.ana-text{background:var(--soft);border-radius:16px;padding:12px 14px}
+.ana-text .exzh{font-size:19px;line-height:1.9}
+.ana-sec{display:flex;flex-direction:column;gap:6px}
+.ana-gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.ana-w{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:8px;text-align:left;padding:7px 10px;border:2px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;font:inherit;color:inherit;min-width:0}
+.ana-w:hover{border-color:var(--red)}
+.ana-w .hz{grid-row:1/3;font-size:20px;font-weight:700;align-self:center}
+.ana-w .p{color:var(--red);font-weight:800;font-size:12.5px}.ana-w em{font-style:normal;font-size:10.5px;font-weight:900;color:var(--muted);text-align:right}
+.ana-w .v{grid-column:2/4;font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ana-w .h{display:none}
+.ana-ai{display:flex;flex-direction:column;gap:10px}
+.ana-tr{border-left:5px solid var(--teal);background:color-mix(in srgb,var(--teal) 8%,transparent);border-radius:12px;padding:10px 14px}
+.ana-tr p{margin:4px 0 0;font-size:16px;font-weight:600;line-height:1.55}
+.lbl{font-size:11.5px;font-weight:900;color:var(--muted)}
+.ana-s{border:2px solid var(--line);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.ana-sn{font-size:11.5px;font-weight:900;color:var(--muted)}
+.ana-parts{display:flex;flex-wrap:wrap;gap:6px}
+.ana-p{display:inline-flex;flex-direction:column;align-items:center;border-bottom:4px solid var(--k);background:color-mix(in srgb,var(--k) 10%,transparent);border-radius:10px 10px 4px 4px;padding:4px 8px 2px}
+.ana-p b{font-size:18px}.ana-p small{font-size:10.5px;font-weight:900;color:var(--k)}
+.ana-g{background:var(--amber-soft);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.ana-pat{color:var(--red);font-weight:700}
+.ana-sum{background:var(--blue-soft);border-radius:12px;padding:8px 12px;font-weight:600}
 
 </style>
 </head>
@@ -2523,7 +2552,7 @@ function segWords(text){
   const chars=[...text], out=[]; const segStart=new Map();
   if('Segmenter' in Intl){ let pos=0; for(const sg of new Intl.Segmenter('zh',{granularity:'word'}).segment(text)){ const len=[...sg.segment].length; segStart.set(pos,len); pos+=len; } }
   let i=0; while(i<chars.length){ const c=chars[i]; if(!HAN.test(c)){ let j=i; while(j<chars.length&&!HAN.test(chars[j])) j++; out.push({t:chars.slice(i,j).join(''),w:false}); i=j; continue; }
-    let L=1; for(let k=Math.min(6,chars.length-i);k>=2;k--){ const s=chars.slice(i,i+k).join(''); if(DICT.has(s)&&chars.slice(i,i+k).every(x=>HAN.test(x))){L=k;break;} }
+    let L=1; for(let k=Math.min(6,chars.length-i);k>=2;k--){ const s=chars.slice(i,i+k).join(''); if((DICT.has(s)||(DFmap&&DFmap.has(s)))&&chars.slice(i,i+k).every(x=>HAN.test(x))){L=k;break;} }
     if(L===1&&segStart.has(i)){ const sl=segStart.get(i); if(chars.slice(i,i+sl).every(x=>HAN.test(x))) L=sl; }
     out.push({t:chars.slice(i,i+L).join(''),w:true}); i+=L; }
   return out;
@@ -2536,19 +2565,19 @@ function readerHTML(text){
 /* hover tooltip for words (mouse only) */
 let wtip=null;
 document.addEventListener('mouseover',e=>{ if(!matchMedia('(hover:hover) and (pointer:fine)').matches) return; const el=e.target.closest&&e.target.closest('.wd'); if(!el){ if(wtip) wtip.hidden=true; return; }
-  const hz=el.dataset.wd; if(!hz||!DICT) return; const w=DICT.get(hz); const py=w?w.py:(window.pinyinPro?pinyinPro.pinyin(hz):'');
+  const hz=el.dataset.wd; if(!hz||!DICT) return; let w=DICT.get(hz); if(!w&&DFmap){ const e=(DFmap.get(hz)||[])[0]; if(e) w=dfAsWord(e); } const py=w?w.py:(window.pinyinPro?pinyinPro.pinyin(hz):'');
   if(!wtip){ wtip=document.createElement('div'); wtip.className='wtip'; document.body.appendChild(wtip); }
   wtip.innerHTML=`<b class="hz">${esc(hz)}</b> <span class="p">${esc(py)}</span>${w&&w.hv?` <span class="h">${esc(w.hv)}</span>`:''}<div class="v">${w?esc(w.vi):'Chưa có trong kho từ · bấm để xem thêm'}</div>`;
   wtip.hidden=false; const r=el.getBoundingClientRect(); const tw=Math.min(320,innerWidth-16); wtip.style.maxWidth=tw+'px';
   const left=Math.max(8,Math.min(innerWidth-tw-8,r.left)); wtip.style.left=left+'px'; const th=wtip.offsetHeight; wtip.style.top=(r.top>th+12?r.top-th-8:r.bottom+8)+'px'; });
 document.addEventListener('scroll',()=>{ if(wtip) wtip.hidden=true; },true);
 function wordPop(hz,ctx){
-  let w=DICT&&DICT.get(hz); const py=w?w.py:(window.pinyinPro?pinyinPro.pinyin(hz):'');
+  let w=DICT&&DICT.get(hz); if(!w&&DFmap){ const e=(DFmap.get(hz)||[])[0]; if(e) w=dfAsWord(e); } const py=w?w.py:(window.pinyinPro?pinyinPro.pinyin(hz):'');
   const chars=!w&&[...hz].length>1?[...hz].map(c=>DICT.get(c)).filter(Boolean):[];
   $$('.wpop').forEach(x=>x.remove());
   const d=document.createElement('div'); d.className='wpop'; d.setAttribute('role','dialog');
   d.innerHTML=`<div class="spread"><div class="row" style="gap:10px"><span class="hz" style="font-size:30px">${esc(hz)}</span><div><div style="color:var(--c);font-weight:900;font-size:17px">${esc(py)}</div>${w&&w.hv?`<div class="small" style="color:var(--jade);font-weight:800">${esc(w.hv)}</div>`:''}</div></div><button class="xbtn" data-x aria-label="Đóng">${ICON.x}</button></div>
-   <div style="font-weight:800;margin:6px 0 2px">${w?esc(w.vi):'Từ này chưa có trong kho từ.'}</div>${w&&w.deck==='lv'?`<div class="small muted" style="font-weight:700">HSK ${w.lv}${status(w)!=='n'?' · '+({g:'đang học',k:'đã thuộc'})[status(w)]:''}</div>`:''}
+   <div style="font-weight:800;margin:6px 0 2px">${w?esc(w.vi):'Từ này chưa có trong kho từ.'}</div>${w&&w.deck==='dict'&&w.lv?`<div class="small muted" style="font-weight:700">HSK ${w.lv} · từ điển</div>`:''}${w&&w.deck==='lv'?`<div class="small muted" style="font-weight:700">HSK ${w.lv}${status(w)!=='n'?' · '+({g:'đang học',k:'đã thuộc'})[status(w)]:''}</div>`:''}
    ${chars.length?`<div class="small muted" style="font-weight:700">${chars.map(c=>`${esc(c.hz)} ${esc(c.vi.split(';')[0])}`).join(' · ')}</div>`:''}
    <div id="wp-ai"></div>
    <div class="row" style="margin-top:10px">${spkBtn(hz)}<button class="btn sm" id="wp-add">${w&&w.deck!=='feed'&&w.id?'Học từ này':'Thêm vào Từ của tôi'}</button>${aiReady()?'<button class="btn sm ghost" id="wp-ask">Hỏi AI trong câu này</button>':''}</div>`;
@@ -3064,23 +3093,33 @@ function searchWords(q,lim){
   return out.sort((a,b)=>b.sc-a.sc).slice(0,lim||40).map(x=>x.w);
 }
 function openSearch(init){
-  const d=drawer(`<div class="srch-top"><span class="srch-ic">${ICON.search}</span><input type="search" id="gs-q" placeholder="Tìm từ: 以为, yiwei, tưởng là, dĩ vi…" autocomplete="off" value="${esc(init||'')}" aria-label="Tìm từ"><button class="btn sm ghost" data-close>Đóng</button></div><div id="gs-res" class="srch-res"></div>`);
+  const d=drawer(`<div class="srch-top"><span class="srch-ic">${ICON.search}</span><input type="search" id="gs-q" placeholder="Tìm từ, cụm từ hoặc dán cả đoạn văn…" autocomplete="off" value="${esc(init||'')}" aria-label="Tìm từ"><button class="btn sm ghost" data-close>Đóng</button></div><div id="gs-res" class="srch-res"></div>`);
   d.el.classList.add('srch-sheet'); const inp=d.el.querySelector('#gs-q'), res=d.el.querySelector('#gs-res'); setTimeout(()=>inp.focus(),40);
   const remember=q=>{ q=q.trim(); if(!q) return; S.srch=[q].concat((S.srch||[]).filter(x=>x!==q)).slice(0,8); save(); };
   const row=w=>{ const st=status(w); return `<button class="srow" data-sw="${esc(w.id)}"><span class="hz">${esc(w.hz)}</span><span class="sm"><b class="p">${esc(w.py)}</b><span class="v">${esc(w.vi)}</span>${w.hv?`<span class="h">${esc(w.hv)}</span>`:''}</span><span class="st st-${st}" title="${st==='k'?'Đã thuộc':st==='g'?'Đang học':'Chưa học'}"></span><em>${w.deck==='lv'?'HSK '+w.lv:esc(deckLabel(w))}</em></button>`; };
   let timer=null, tok=0;
-  const draw=()=>{ const q=inp.value.trim(); const my=++tok;
+  let autoAI=false;
+  const draw=()=>{ const q=inp.value.trim(); const my=++tok; const fire=autoAI; autoAI=false; const dfNote=DF?'':`<div class="srch-load small muted">${DFload?`Đang tải từ điển 120.000 từ… ${esc(DFprog)}`:'Từ điển mở rộng chưa tải được.'}</div>`;
     if(!q){ const rec=S.srch||[]; res.innerHTML=(rec.length?`<div class="srch-h">Tìm gần đây</div><div class="chips">${rec.map(x=>`<button class="chip" data-rq="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'')+`<p class="small muted" style="margin-top:14px">Gõ chữ Hán, pinyin (có hoặc không dấu, ví dụ <b>yiwei</b>), nghĩa tiếng Việt hoặc âm Hán Việt. Tìm trong toàn bộ HSK 1–6, giáo trình, SQE và từ của bạn. Phím tắt: <b>/</b> hoặc <b>Ctrl + K</b>.</p>`;
       res.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>{ inp.value=b.dataset.rq; draw(); }); return; }
-    const ws=searchWords(q,40); const han=HAN.test(q); const exact=ws.some(w=>w.hz===q);
+    const han=HAN.test(q); const hanN=[...q].filter(c=>HAN.test(c)).length;
+    const exactDF=!!(DFmap&&(DFmap.has(q)||DFt.has(q)));
+    const para=han&&(hanN>=8||/[，。！？；：、,.!?;:\n]/.test(q)||(hanN>=3&&!exactDF&&!allWords().some(w=>w.hz===q)&&(DF||hanN>=5)&&segWords(q).filter(x=>x.w).length>=2));
+    if(para){ res.innerHTML=dfNote+'<div id="gs-ana"></div>'; analyzeText(q,res.querySelector('#gs-ana'),{auto:fire}); remember(q.slice(0,40)); return; }
+    const viSent=!han&&q.split(/\s+/).length>=5;
+    const ws=searchWords(q,40); const exact=ws.some(w=>w.hz===q);
+    const dfs=DF?searchDict(q,40).filter(e=>!allWords().some(w=>w.hz===e.s)):[];
     const gs=han&&typeof LVG!=='undefined'&&LVG?LVG.filter(g=>(g.x||'').includes(q)||(g.d||'').includes(q)).slice(0,4):[];
     const one=han&&[...q].length===1&&CH&&CH[q];
-    res.innerHTML=`<div class="srch-h">${ws.length?`${ws.length>=40?'40+':ws.length} từ`:'Không thấy trong vốn từ của app'}</div>
+    res.innerHTML=(viSent?`<div id="gs-vi" class="srch-vi"><button class="btn sm" id="gs-vi-go" style="--c:var(--teal)">Dịch câu này sang tiếng Trung &amp; phân tích</button></div>`:'')+dfNote+`<div class="srch-h">${ws.length?`Trong vốn từ học của bạn · ${ws.length>=40?'40+':ws.length} từ`:'Không có trong vốn từ học của app'}</div>
       ${one?`<button class="srow schar" data-sch="${esc(q)}"><span class="hz">${esc(q)}</span><span class="sm"><b class="p">${esc(CH[q].p||'')}</b><span class="v">Chữ ${esc(CH[q].h||'')} · ${esc(String(CH[q].v||CH[q].en||'').split(';')[0])}</span><span class="h">Xem bộ thủ và các chữ cùng họ ›</span></span></button>`:''}
       <div class="srows">${ws.map(row).join('')}</div>
+      ${dfs.length?`<div class="srch-h">Từ điển mở rộng · ${dfs.length>=40?'40+':dfs.length} kết quả</div><div class="srows">${dfs.map(dfRow).join('')}</div>`:''}
       ${gs.length?`<div class="srch-h">Ngữ pháp có “${esc(q)}”</div>${gs.map(g=>`<button class="srow" data-sg="${g.n}"><span class="sm"><b>HSK ${g.l} · ${esc(g.d||g.c)}</b><span class="v hz">${esc(String(g.x||'').slice(0,60))}</span></span></button>`).join('')}`:''}
-      ${!exact?`<div class="srch-ai"><div id="gs-ai"><button class="btn sm needs-ai" id="gs-ai-btn">${han?`Tra “${esc(q)}” bằng AI`:`Hỏi AI: “${esc(q)}” tiếng Trung là gì?`}</button></div></div>`:''}`;
+      ${!exact&&!exactDF&&!viSent?`<div class="srch-ai"><div id="gs-ai"><button class="btn sm needs-ai" id="gs-ai-btn">${han?`Tra “${esc(q)}” bằng AI`:`Hỏi AI: “${esc(q)}” tiếng Trung là gì?`}</button></div></div>`:''}`;
     res.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{ remember(q); wordDetail(byId[b.dataset.sw]); });
+    res.querySelectorAll('[data-dfs]').forEach(b=>b.onclick=()=>{ remember(q); dictDetail(dfFind(b.dataset.dfs,b.dataset.dfp)); });
+    { const vg=res.querySelector('#gs-vi-go'); if(vg){ vg.onclick=()=>{ remember(q); translateVI(q,res.querySelector('#gs-vi')); }; if(fire) vg.click(); } }
     res.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{ remember(q); officialDetail(LVG.find(g=>g.n===+b.dataset.sg)); });
     const sc=res.querySelector('[data-sch]'); if(sc) sc.onclick=()=>{ remember(q); radicalSheet(famOf(CH[q].r&&famOf(CH[q].r)!==famOf(q)?CH[q].r:q)); };
     const ab=res.querySelector('#gs-ai-btn'); if(ab) ab.onclick=async()=>{ remember(q); const box=res.querySelector('#gs-ai'); box.innerHTML='<span class="typing small">Claude đang tra</span>';
@@ -3093,7 +3132,9 @@ function openSearch(init){
   };
   if(!CH) loadChars().then(()=>{ if(document.body.contains(inp)&&inp.value.trim()) draw(); }).catch(()=>{});
   inp.oninput=()=>{ clearTimeout(timer); timer=setTimeout(draw,120); };
-  inp.onkeydown=e=>{ if(e.key==='Enter'){ const f=res.querySelector('[data-sw]'); if(f) f.click(); } };
+  inp.onkeydown=e=>{ if(e.key==='Enter'){ const ag=res.querySelector('#ana-go,#gs-vi-go'); if(ag){ ag.click(); return; } const f=res.querySelector('[data-sw],[data-dfs]'); if(f) f.click(); } };
+  inp.addEventListener('paste',()=>{ autoAI=true; });
+  loadDict(pr=>{ const n=res.querySelector('.srch-load'); if(n) n.textContent='Đang tải từ điển 120.000 từ… '+pr; }).then(()=>{ if(document.body.contains(inp)){ buildDict(); draw(); } }).catch(()=>{ const n=res.querySelector('.srch-load'); if(n) n.textContent='Chưa tải được từ điển mở rộng, chỉ tìm trong vốn từ học.'; });
   draw();
 }
 document.addEventListener('keydown',e=>{ const t=e.target, typing=t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable);
@@ -3154,12 +3195,14 @@ function sentPaneHTML(w){ const my=mySent(w.id);
   return `<div class="sentp"><div class="sent-q"><b>Tự đặt một câu với <span class="hz">${esc(w.hz)}</span></b><span class="small muted">Nghĩ về công việc hoặc cuộc sống của bạn. Viết trước rồi hãy xem tab Ví dụ.</span></div>
     ${my.length?`<div class="sent-old"><div class="small" style="font-weight:900;color:var(--jade)">Câu bạn đã đặt</div>${my.slice(-3).map(s=>`<div class="row" style="flex-wrap:nowrap;gap:6px"><span class="exzh" data-ptext="${esc(s.fixed||s.text)}">${readerHTML(s.fixed||s.text)}</span>${spkBtn(s.fixed||s.text,'Nghe câu')}${s.score!=null?`<span class="tag">${esc(s.score)}/10</span>`:''}</div>`).join('')}</div>`:''}
     <textarea class="sent-in" placeholder="Ví dụ: 我${esc(w.hz)}……" aria-label="Câu của bạn"></textarea>
-    <div class="row sent-row"><button class="btn sent-go" style="--c:var(--teal)">${aiReady()?'Nhờ AI chấm và sửa':'Lưu câu'}</button><button class="btn ghost sm sent-hint needs-ai">Gợi ý ý tưởng</button></div>
+    <div class="row sent-row"><button class="btn sent-go" style="--c:var(--teal)">${aiReady()?'Nhờ AI chấm và sửa':'Lưu câu'}</button><button class="btn ghost sm sent-clear">Xóa</button><button class="btn ghost sm sent-hint needs-ai">Gợi ý ý tưởng</button></div>
     <div class="sent-hints"></div><div class="sent-fb"></div></div>`; }
 function mountSentPane(w,box){
   box.innerHTML=sentPaneHTML(w); const ta=box.querySelector('.sent-in'), go=box.querySelector('.sent-go'), fb=box.querySelector('.sent-fb'), row=box.querySelector('.sent-row');
   try{ row.prepend(micButton(ta)); }catch(e){}
-  ta.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); go.click(); } };
+  ta.onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); if(!go.disabled) go.click(); } };
+  ta.oninput=()=>{ if(go.disabled){ box._run=(box._run||0)+1; go.disabled=false; go.textContent='Nhờ AI chấm và sửa'; fb.innerHTML=''; } };
+  box.querySelector('.sent-clear').onclick=e=>{ e.stopPropagation(); box._run=(box._run||0)+1; ta.value=''; fb.innerHTML=''; go.disabled=false; go.textContent='Nhờ AI chấm và sửa'; ta.focus(); };
   setTimeout(()=>{ if(matchMedia('(pointer:fine)').matches) ta.focus(); },60);
   box.querySelector('.sent-hint').onclick=async e=>{ const b=e.currentTarget; b.disabled=true; const h=box.querySelector('.sent-hints'); h.innerHTML='<span class="typing small">Claude đang nghĩ</span>';
     try{ const r=await ai(`Người học tiếng Trung (người Việt, HSK ${S.set.curLevel||3}, kỹ sư chất lượng nhà cung cấp) cần tự đặt câu với từ "${w.hz}" (${w.py}: ${w.vi}). Đưa ra 3 tình huống gợi ý bằng tiếng Việt (mỗi cái 1 dòng ngắn, ví dụ "Kể về lần bạn tưởng nhà cung cấp giao đúng hạn"), KHÔNG viết sẵn câu tiếng Trung. Có thể kèm 1-2 từ tiếng Trung hữu ích cho mỗi tình huống. Trả về JSON: {"ideas":[{"vi":"...","words":"..."}]}`,{cache:true});
@@ -3173,8 +3216,8 @@ function mountSentPane(w,box){
     const rec={t:Date.now(),text:v};
     const save1=()=>{ (S.sent[w.id]=S.sent[w.id]||[]).push(rec); S.wr.push({t:rec.t,text:v,w:w.id,score:rec.score}); today().ns=(today().ns||0)+1; sessSent++; bump('wr',1); save(); };
     if(!aiReady()){ rec.fixed=v; rec.ok=null; save1(); fb.innerHTML=`<div class="key"><b>Đã lưu câu của bạn</b> ✓ (bật quyền dùng Claude để được chấm và sửa)</div>`; ta.value=''; return; }
-    go.disabled=true; ta.disabled=true; fb.innerHTML='<p class="typing">Claude đang chấm và sửa câu của bạn</p>';
-    try{ const r=await gradeSentence(w,v);
+    go.disabled=true; go.textContent='Đang chấm…'; fb.innerHTML='<p class="typing">Claude đang chấm và sửa câu của bạn</p>'; const myRun=(box._run=(box._run||0)+1);
+    try{ const r=await Promise.race([gradeSentence(w,v),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),60000))]); if(myRun!==box._run) return; go.disabled=false; go.textContent='Chấm lại';
       rec.fixed=String(r.corrected||v); rec.ok=!!r.ok; rec.score=r.score; rec.vi=String(r.vi||''); if(rec.vi){ S.tr=S.tr||{}; S.tr[rec.fixed]=rec.vi; }
       score('write',rec.ok); save1();
       const errs=Array.isArray(r.errors)?r.errors.filter(x=>x&&(x.wrong||x.why)):[];
@@ -3189,10 +3232,106 @@ function mountSentPane(w,box){
         ${r.natural&&String(r.natural)!==rec.fixed?`<div class="sent-nat"><span class="lbl">Tự nhiên hơn</span><div class="row" style="flex-wrap:nowrap;gap:6px"><span class="exzh" data-ptext="${esc(r.natural)}">${readerHTML(String(r.natural))}</span>${spkBtn(String(r.natural),'Nghe câu')}</div></div>`:''}
         ${!rec.ok?'<div class="small muted" style="font-weight:700">Đã lưu vào Sổ lỗi sai để ôn lại.</div>':''}
         <div class="row" style="margin-top:8px"><button class="btn sm ghost sent-again">Viết câu khác</button></div></div>`;
-      fb.querySelector('.sent-again').onclick=()=>{ ta.disabled=false; go.disabled=false; ta.value=''; fb.innerHTML=''; ta.focus(); };
-    }catch(err){ go.disabled=false; ta.disabled=false; fb.innerHTML=`<p class="small muted">${esc(aiErr(err))} Thử lại nhé.</p>`; }
+      fb.querySelector('.sent-again').onclick=()=>{ ta.value=''; fb.innerHTML=''; go.textContent='Nhờ AI chấm và sửa'; ta.focus(); };
+    }catch(err){ if(myRun!==box._run) return; go.disabled=false; go.textContent='Nhờ AI chấm và sửa'; fb.innerHTML=`<p class="small muted">${esc(err&&err.code==='timeout'?'Claude phản hồi quá lâu.':aiErr(err))} Bạn có thể sửa câu rồi bấm chấm lại.</p>`; }
   };
 }
+
+/* ================= FULL DICTIONARY (CVDICT, ~120k entries) ================= */
+var DF=null, DFmap=null, DFt=null, DFload=null, DFprog='';
+function loadDict(onProg){ if(DF) return Promise.resolve(DF); if(DFload) return DFload;
+  DFload=(async()=>{ const r=await fetch('dict.txt'); if(!r.ok) throw new Error('dict '+r.status);
+    let txt=''; if(r.body&&r.body.getReader){ const rd=r.body.getReader(), dec=new TextDecoder(); let got=0; for(;;){ const {done,value}=await rd.read(); if(done) break; got+=value.length; txt+=dec.decode(value,{stream:true}); DFprog=(got/1048576).toFixed(1)+' MB'; onProg&&onProg(DFprog); } txt+=dec.decode(); } else txt=await r.text();
+    const arr=[], m=new Map(), mt=new Map();
+    for(const line of txt.split('\n')){ const f=line.split('\t'); if(f.length<4) continue; const e={s:f[0],t:f[1],p:f[2],v:f[3],h:f[4]||'',l:f[5]||''}; arr.push(e);
+      (m.get(e.s)||m.set(e.s,[]).get(e.s)).push(e); if(e.t) (mt.get(e.t)||mt.set(e.t,[]).get(e.t)).push(e); }
+    DF=arr; DFmap=m; DFt=mt; RIDX=RIDX; return DF; })().catch(e=>{ DFload=null; throw e; });
+  return DFload; }
+function dfNorm(e){ if(e.pn==null){ e.pn=vnorm(e.p).replace(/\s/g,''); e.vn=vnorm(e.v); e.hn=vnorm(e.h); } return e; }
+function dfLv(e){ return /^\d$/.test(e.l)?+e.l:0; }
+function searchDict(q,lim){ if(!DF) return []; q=q.trim(); if(!q) return []; const han=HAN.test(q), out=[];
+  if(han){ const exact=(DFmap.get(q)||[]).concat(DFt.get(q)||[]); exact.forEach(e=>out.push({e,sc:1000}));
+    if([...q].length<=4){ for(const e of DF){ if(e.s===q||e.t===q) continue; let sc=-1; if(e.s.startsWith(q)) sc=400; else if(e.s.includes(q)&&[...q].length>=1) sc=200; else if(e.t&&e.t.includes(q)) sc=150; if(sc<0) continue;
+      sc-=[...e.s].length*6; const L=dfLv(e); sc+=L?(40-L*3):(e.l==='P'?-60:0); out.push({e,sc}); if(out.length>4000) break; } } }
+  else { const nq=vnorm(q).replace(/\s/g,''), vq=vnorm(q), lq=q.toLowerCase(), re=new RegExp('(^|[^a-z0-9])'+vq.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])');
+    for(const e of DF){ dfNorm(e); let sc=-1;
+      if(e.pn===nq) sc=500; else if(e.hn===vq) sc=420; else if(nq.length>2&&e.pn.startsWith(nq)) sc=250;
+      else if(vq.length>1&&e.vn.includes(vq)){ const first=e.vn.split(';')[0].trim(); sc=first===vq?480:re.test(first)?360:re.test(e.vn)?260:120; if(e.v.toLowerCase().includes(lq)) sc+=40; }
+      if(sc<0) continue; sc-=[...e.s].length*4; const L=dfLv(e); sc+=L?(60-L*4):(e.l==='P'?-120:0); out.push({e,sc}); } }
+  const seen=new Set(); return out.sort((a,b)=>b.sc-a.sc).map(x=>x.e).filter(e=>{ const k=e.s+'|'+e.p; if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,lim||40); }
+function dfRow(e){ const L=dfLv(e); return `<button class="srow" data-dfs="${esc(e.s)}" data-dfp="${esc(e.p)}"><span class="hz">${esc(e.s)}${e.t?`<small class="trad">${esc(e.t)}</small>`:''}</span><span class="sm"><b class="p">${esc(e.p)}</b><span class="v">${esc(e.v)}</span>${e.h?`<span class="h">${esc(e.h)}</span>`:''}</span><span></span><em>${L?'HSK '+L:e.l==='P'?'Tên riêng':'Từ điển'}</em></button>`; }
+function dfFind(s,p){ return (DFmap.get(s)||[]).find(e=>e.p===p)||(DFmap.get(s)||[])[0]; }
+function dfAsWord(e){ return {hz:e.s,py:e.p,vi:e.v,hv:e.h,deck:'dict',lv:dfLv(e)}; }
+
+function dictDetail(e){
+  const inApp=allWords().find(w=>w.hz===e.s); const L=dfLv(e); const others=(DFmap.get(e.s)||[]).filter(x=>x!==e);
+  const comp=[]; if([...e.s].length<=2){ for(const x of DF){ if(x.s!==e.s&&x.s.includes(e.s)&&x.l!=='P') comp.push(x); } comp.sort((a,b)=>((dfLv(a)||9)-(dfLv(b)||9))||([...a.s].length-[...b.s].length)); }
+  const d=drawer(`<div class="spread"><span class="tag">${L?'HSK '+L:'Từ điển mở rộng'}</span><button class="btn sm ghost" data-close>Đóng</button></div>
+    <div style="text-align:center;margin-top:6px">${grids(e.s,[...e.s].length>2?'xs':'sm')}${e.t?`<div class="small muted" style="margin-top:4px">Phồn thể: <span class="hz" style="font-size:18px">${esc(e.t)}</span></div>`:''}
+      <div class="row" style="justify-content:center;gap:8px;margin-top:6px"><b style="color:var(--red);font-size:22px">${esc(e.p)}</b>${spkBtn(e.s)}</div>${e.h?`<div style="color:var(--jade);font-weight:800">Hán Việt: ${esc(e.h)}</div>`:''}</div>
+    <ol class="dfsense">${e.v.split(/;\s*/).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
+    ${others.length?`<div class="small muted"><b>Cách đọc khác:</b> ${others.map(o=>`<button class="chip" data-dfs="${esc(o.s)}" data-dfp="${esc(o.p)}">${esc(o.p)} · ${esc(o.v.split(';')[0])}</button>`).join(' ')}</div>`:''}
+    <div class="row" style="margin-top:10px;justify-content:center">${inApp?`<button class="btn" id="df-open">Mở trong thẻ học</button>`:`<button class="btn red" id="df-add">＋ Thêm vào Từ của tôi</button>`}<button class="btn ghost needs-ai" id="df-ex">Câu ví dụ</button></div>
+    <div id="df-exbox"></div>
+    ${comp.length?`<h3 style="margin-top:16px">Từ ghép có “${esc(e.s)}” <span class="small muted">(${comp.length})</span></h3><div class="srows">${comp.slice(0,14).map(dfRow).join('')}</div>`:''}
+    <h3 style="margin-top:16px">Phân tích bộ thủ</h3><div id="df-ch"></div>
+    <p class="small muted" style="margin-top:12px">Nguồn nghĩa: CVDICT (CC BY-SA 4.0).</p>`);
+  const el=d.el; charBreakdown(e.s,el.querySelector('#df-ch'));
+  el.querySelectorAll('[data-dfs]').forEach(b=>b.onclick=()=>dictDetail(dfFind(b.dataset.dfs,b.dataset.dfp)));
+  const ob=el.querySelector('#df-open'); if(ob) ob.onclick=()=>wordDetail(inApp);
+  const ab=el.querySelector('#df-add'); if(ab) ab.onclick=()=>{ const n=addCustom([{hz:e.s,py:e.p,vi:e.v.split(';').slice(0,2).join(';'),hv:e.h}]); ab.disabled=true; ab.textContent=n?'✓ Đã thêm, có trong thẻ học mới':'Đã có trong app'; };
+  el.querySelector('#df-ex').onclick=async ev=>{ const b=ev.currentTarget; const box=el.querySelector('#df-exbox');
+    const local=CORPUS.filter(([z])=>z.includes(e.s)&&[...z].length<=40).filter(([z])=>exFits(z,e.s,{py:e.p})).slice(0,2);
+    if(local.length&&!b.dataset.more){ box.innerHTML=`<div class="exs">${local.map(([z,v])=>exHTML(z,v)).join('')}</div>`; fillTr(box); b.dataset.more='1'; b.textContent='Thêm câu ví dụ (AI)'; return; }
+    if(!aiReady()){ box.innerHTML=box.innerHTML||'<p class="small muted">Chưa có câu ví dụ có sẵn. Mở bản trên Claude để AI đặt câu.</p>'; return; }
+    b.disabled=true; box.insertAdjacentHTML('beforeend','<p class="typing small" id="df-typ">Claude đang đặt câu</p>');
+    try{ const r=await ai(`Viết 2 câu ví dụ tiếng Trung ngắn, tự nhiên, dùng từ "${e.s}" (${e.p}) đúng nghĩa "${e.v.split(';')[0]}". Kèm bản dịch tiếng Việt. JSON: {"items":[{"zh":"","vi":""}]}`,{cache:true});
+      const it=(r.items||[]).filter(x=>String(x.zh||'').includes(e.s)).slice(0,2); it.forEach(x=>{ S.tr=S.tr||{}; S.tr[String(x.zh)]=String(x.vi||''); });
+      const t=el.querySelector('#df-typ'); if(t) t.remove(); box.insertAdjacentHTML('beforeend',`<div class="exs">${it.map(x=>exHTML(String(x.zh),String(x.vi||''))).join('')}</div>`); save();
+    }catch(err){ const t=el.querySelector('#df-typ'); if(t) t.outerHTML=`<p class="small muted">${esc(aiErr(err))}</p>`; } b.disabled=false; };
+}
+
+/* ===== Phrase / paragraph analysis ===== */
+function lookupAny(hz){ const w=allWords().find(x=>x.hz===hz); if(w) return {w,src:'app'}; const e=DFmap&&(DFmap.get(hz)||DFt.get(hz)||[])[0]; if(e) return {w:dfAsWord(e),e,src:'dict'}; return null; }
+const ROLE_COL={'Chủ ngữ':'--sky','Vị ngữ':'--red','Tân ngữ':'--green','Trạng ngữ':'--violet','Bổ ngữ':'--orange','Định ngữ':'--teal','Liên từ':'--muted','Trợ từ':'--muted'};
+function analyzeText(text,box,opt){
+  opt=opt||{}; text=String(text).trim(); const segs=segWords(text).filter(s=>s.w); const uniq=[]; const seen=new Set(); segs.forEach(s=>{ if(!seen.has(s.t)){ seen.add(s.t); uniq.push(s.t); } });
+  const gl=uniq.map(t=>({t,r:lookupAny(t)}));
+  const newOnes=gl.filter(x=>x.r&&x.r.src==='dict');
+  box.innerHTML=`<div class="ana">
+    <div class="ana-hd"><b>${opt.title||'Phân tích câu / đoạn văn'}</b><span class="small muted">${[...text].filter(c=>HAN.test(c)).length} chữ · ${uniq.length} từ</span></div>
+    <div class="ana-text"><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:flex-start"><span class="exzh" data-ptext="${esc(text)}">${readerHTML(text)}</span>${spkBtn(text,'Nghe cả đoạn')}</div><div class="expy">${esc(pyLine(text))}</div></div>
+    <div class="ana-ai" id="ana-ai">${aiReady()?`<button class="btn sm" id="ana-go" style="--c:var(--teal)">Dịch &amp; phân tích ngữ pháp</button>`:`<p class="small muted">Dịch và phân tích ngữ pháp cần Claude. Mở bản trên Claude để dùng phần này. Bên dưới là nghĩa từng từ.</p>`}</div>
+    <div class="ana-sec"><div class="spread"><b>Nghĩa từng từ</b>${newOnes.length?`<button class="btn sm ghost" id="ana-addall">＋ Thêm ${newOnes.length} từ chưa học</button>`:''}</div>
+      <div class="ana-gl">${gl.map(({t,r})=>`<button class="ana-w" data-gw="${esc(t)}"><span class="hz">${esc(t)}</span><span class="p">${esc(r?r.w.py:pyOf(t))}</span><span class="v">${r?esc(String(r.w.vi).split(';')[0]):'<i class="muted">chưa có trong từ điển</i>'}</span>${r&&r.w.hv?`<span class="h">${esc(r.w.hv)}</span>`:''}${r&&r.src==='app'?`<em>${r.w.deck==='lv'?'HSK '+r.w.lv:'Trong app'}</em>`:r&&r.w.lv?`<em>HSK ${r.w.lv}</em>`:''}</button>`).join('')}</div></div></div>`;
+  box.querySelectorAll('[data-gw]').forEach(b=>b.onclick=()=>{ const r=lookupAny(b.dataset.gw); if(r&&r.src==='app') wordDetail(r.w); else if(r&&r.e) dictDetail(r.e); else wordPop(b.dataset.gw,text); });
+  const aa=box.querySelector('#ana-addall'); if(aa) aa.onclick=()=>{ const n=addCustom(newOnes.map(x=>({hz:x.t,py:x.r.w.py,vi:String(x.r.w.vi).split(';').slice(0,2).join(';'),hv:x.r.w.hv}))); aa.disabled=true; aa.textContent=`✓ Đã thêm ${n} từ vào Từ của tôi`; };
+  const go=box.querySelector('#ana-go'); if(go){ go.onclick=()=>runAnalysis(text,box.querySelector('#ana-ai')); if(opt.auto) go.click(); }
+}
+async function runAnalysis(text,out){
+  const T=[...text].length>800?[...text].slice(0,800).join(''):text;
+  out.innerHTML='<p class="typing">Claude đang dịch và phân tích cấu trúc</p>';
+  try{ const r=await ai(`Bạn là giáo viên tiếng Trung. Phân tích đoạn văn sau cho người Việt đang học (trình độ HSK ${S.set.curLevel||3}):
+"""${T}"""
+Yêu cầu: (1) dịch cả đoạn sang tiếng Việt tự nhiên; (2) tách từng câu, dịch từng câu, chia câu thành các thành phần ngữ pháp theo thứ tự xuất hiện (role chỉ dùng: Chủ ngữ, Trạng ngữ, Vị ngữ, Tân ngữ, Bổ ngữ, Định ngữ, Liên từ, Trợ từ), mỗi thành phần ghi đúng phần chữ Hán trong câu; (3) với mỗi câu nêu 1-3 điểm ngữ pháp/cấu trúc đáng học (tên, công thức, cấp HSK ước lượng, giải thích ngắn bằng tiếng Việt). Không quá 8 câu.
+Trả về JSON: {"translation":"...","sentences":[{"zh":"...","vi":"...","parts":[{"role":"Chủ ngữ","zh":"...","note":"..."}],"grammar":[{"point":"...","pattern":"...","level":"HSK 4","explain":"..."}]}],"summary":"1-2 câu nhận xét về cấu trúc và văn phong"}`,{cache:true,modelTier:'default'});
+    const ss=Array.isArray(r.sentences)?r.sentences:[];
+    out.innerHTML=`<div class="ana-tr"><span class="lbl">Bản dịch</span><p>${esc(r.translation||'')}</p></div>
+      ${ss.map((s,i)=>`<div class="ana-s"><div class="ana-sn">Câu ${i+1}</div>
+        <div class="ana-parts">${(Array.isArray(s.parts)?s.parts:[]).map(p=>`<span class="ana-p" style="--k:var(${ROLE_COL[p.role]||'--ink'})" title="${esc(p.note||'')}"><b class="hz">${esc(p.zh||'')}</b><small>${esc(p.role||'')}</small></span>`).join('')}</div>
+        <div class="exvi">${esc(s.vi||'')}</div>
+        ${(Array.isArray(s.grammar)?s.grammar:[]).map(g=>`<div class="ana-g"><div><b>${esc(g.point||'')}</b>${g.level?` <span class="tag">${esc(g.level)}</span>`:''}</div>${g.pattern?`<div class="hz ana-pat">${esc(g.pattern)}</div>`:''}<div class="small">${esc(g.explain||'')}</div></div>`).join('')}</div>`).join('')}
+      ${r.summary?`<div class="ana-sum">💡 ${esc(r.summary)}</div>`:''}${[...text].length>800?'<p class="small muted">Đoạn dài nên chỉ phân tích 800 chữ đầu.</p>':''}`;
+  }catch(err){ out.innerHTML=`<p class="small muted">${esc(aiErr(err))}</p><button class="btn sm" id="ana-go2">Thử lại</button>`; out.querySelector('#ana-go2').onclick=()=>runAnalysis(text,out); }
+}
+async function translateVI(q,box){
+  if(!aiReady()){ box.innerHTML='<p class="small muted">Dịch câu tiếng Việt sang tiếng Trung cần Claude. Kết quả tra từ điển theo nghĩa nằm ở trên.</p>'; return; }
+  box.innerHTML='<p class="typing">Claude đang dịch sang tiếng Trung</p>';
+  try{ const r=await ai(`Dịch sang tiếng Trung giản thể tự nhiên (văn nói chuẩn, phù hợp trình độ HSK ${S.set.curLevel||3}-${Math.min(6,(S.set.curLevel||3)+2)}): "${q}". Nếu có cách nói khác phổ biến thì thêm tối đa 1 cách. JSON: {"zh":"...","alt":"..."}`,{cache:true});
+    const zh=String(r.zh||'').trim(); if(!HAN.test(zh)) throw {code:'empty'}; const sub=document.createElement('div'); box.innerHTML=''; box.appendChild(sub);
+    analyzeText(zh,sub,{title:'Câu tiếng Trung',auto:true});
+    if(r.alt&&HAN.test(String(r.alt))) box.insertAdjacentHTML('beforeend',`<div class="ana-sum">Cách nói khác: <span class="exzh" data-ptext="${esc(r.alt)}">${readerHTML(String(r.alt))}</span> ${spkBtn(String(r.alt),'Nghe')}</div>`);
+  }catch(err){ box.innerHTML=`<p class="small muted">${esc(aiErr(err))}</p>`; } }
 
 /* ================= CHARACTER BREAKDOWN (bộ thủ) ================= */
 // Data: Make Me a Hanzi (dictionary.txt LGPL, graphics.txt Arphic PL) + Hán Việt + CVDICT
